@@ -54,7 +54,7 @@ const ogImage = new URL(image, Astro.site ?? SITE.url);
     <Font cssVariable="--font-newsreader" preload={isHome
       ? [{ weight: 300, style: 'normal', subset: 'latin' }, { weight: 300, style: 'italic', subset: 'latin' }]
       : [{ weight: 300, style: 'normal', subset: 'latin' }]} />
-    <Font cssVariable="--font-tiro" preload={[{ weight: 400, style: 'normal', subset: 'devanagari' }]} />
+    <Font cssVariable={isHome ? '--font-tiro' : '--font-devanagari'} preload={[{ weight: 400, style: 'normal', subset: 'devanagari' }]} />
     <Font cssVariable="--font-gujarati" />
     <Font cssVariable="--font-courier-prime" />
     <Font cssVariable="--font-kalam" />

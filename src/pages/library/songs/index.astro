@@ -1,15 +1,17 @@
 ---
 import InteriorLayout from '../../../layouts/InteriorLayout.astro';
 import LibrarySection from '../../../components/LibrarySection.astro';
-import { getContent } from '../../../lib/content';
-const { songs, artists, songsByArtist, getArtist } = await getContent(Astro.locals);
+import { getContent, scriptClass, textLang } from '../../../lib/content';
 
-const poets = artists
-  .map((artist) => ({ artist, list: songs.filter((s) => s.poets.includes(artist.slug)) }))
-  .filter((group) => group.list.length)
-  .sort((a, b) => b.list.length - a.list.length);
-const unattributed = songs.filter((s) => !s.poets.some(getArtist));
-const groups = [...poets, ...(unattributed.length ? [{ artist: undefined, list: unattributed }] : [])];
+const { songs, artists, songsByArtist, getArtist } = await getContent(Astro.locals);
+const collator = new Intl.Collator('en-IN', { sensitivity: 'base', numeric: true });
+const entries = songs.map((song, index) => ({
+  song, index,
+  title: song.titleLatin || song.title,
+  authors: song.poets.map(getArtist).filter((artist) => artist !== undefined),
+})).sort((a, b) => collator.compare(a.title, b.title));
+const authors = [...new Set(entries.flatMap((entry) => entry.authors))].sort((a, b) => collator.compare(a.name, b.name));
+const languages = [...new Set(songs.flatMap((song) => song.language))].sort(collator.compare);
 const performers = artists.filter((a) => a.roles.includes('Singer / Composer') && songsByArtist(a.slug).length);
 ---
 
@@ -19,15 +21,59 @@ const performers = artists.filter((a) => a.roles.includes('Singer / Composer') &
   description={`${songs.length} songs sung at Peoples Theatre Laboratory's gatherings — Kabir, Meera, Raidas, Khusrow and the folk traditions — with lyrics and meanings.`}
 >
   {songs.length ? (
-    <div class="filters" role="search">
+    <div class="browse" role="search" aria-label="Songs">
       <label class="search">
-        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-          <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
-        </svg>
-        <input type="search" id="song-filter" placeholder="Search by title or poet" aria-label="Search songs by title, transliteration, or poet" autocomplete="off" spellcheck="false" />
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" id="song-filter" placeholder="Search title or author" aria-label="Search songs by title, transliteration, or author" autocomplete="off" spellcheck="false" />
       </label>
-      <label class="toggle"><input type="checkbox" id="with-meaning" /> With meaning <span aria-hidden="true">◐</span></label>
-      <span id="filter-count" class="count" aria-live="polite">{songs.length} {songs.length === 1 ? 'song' : 'songs'}</span>
+
+      <div class="bar">
+        <span id="filter-count" aria-live="polite">{songs.length} {songs.length === 1 ? 'song' : 'songs'}</span>
+        <button type="button" id="filters-toggle" aria-controls="filters" aria-expanded="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
+          </svg>
+          Filters<span id="active-count"></span>
+        </button>
+        <label class="sort">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg>
+          <select id="song-sort" aria-label="Sort songs">
+            <option value="az">A–Z</option>
+            <option value="za">Z–A</option>
+            <option value="recent">Newest</option>
+          </select>
+        </label>
+        <details class="more">
+          <summary aria-label="More options" title="More options">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+              <circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="20" cy="12" r="2"/>
+            </svg>
+            <span>More</span>
+          </summary>
+          <div class="options">
+            <label><input type="checkbox" id="show-authors" /> Show authors</label>
+            {performers.length > 0 && <a href="#performers">Singers and composers ↓</a>}
+          </div>
+        </details>
+      </div>
+
+      <div id="filters" hidden>
+        <label>Author
+          <select id="author">
+            <option value="">All authors</option>
+            {authors.map((a) => <option value={a.slug}>{a.name}</option>)}
+            {entries.some((entry) => !entry.authors.length) && <option value="_unknown">Unattributed</option>}
+          </select>
+        </label>
+        <label>Language
+          <select id="language">
+            <option value="">All languages</option>
+            {languages.map((lang) => <option>{lang}</option>)}
+          </select>
+        </label>
+        <label class="meaning-filter"><input type="checkbox" id="with-meaning" /> With meaning <span aria-hidden="true">◐</span></label>
+        <button type="button" id="reset">Reset filters</button>
+      </div>
     </div>
   ) : <p>No songs have been published yet.</p>}
 
@@ -35,98 +81,286 @@ const performers = artists.filter((a) => a.roles.includes('Singer / Composer') &
     No songs match these filters. <button type="button" id="filter-clear">Show all songs</button>
   </p>
 
-  <div id="catalogue">
-    {groups.map(({ artist, list }) => (
-      <LibrarySection
-        title={artist?.name ?? 'Unattributed'}
-        alternate={artist?.nameDeva}
-        href={artist && `/library/artists/${artist.slug}/`}
-        items={list.map((s) => ({ href: `/library/songs/${s.slug}/`, title: s.title, sub: s.titleLatin, hasMeaning: !!s.meaning }))}
+  <ul id="catalogue" role="list">
+    {entries.map(({ song, index, authors }) => (
+      <li
+        data-index={index}
+        data-authors={authors.map((a) => a.slug).join(' ') || '_unknown'}
+        data-languages={JSON.stringify(song.language)}
+        data-search={[song.title, song.titleLatin, ...authors.flatMap((a) => [a.name, a.nameDeva])].join(' ')}
       >
-        <span slot="action" class="count">{list.length} {list.length === 1 ? 'song' : 'songs'}</span>
-      </LibrarySection>
+        <a class="song" href={`/library/songs/${song.slug}/`}>
+          <span class:list={['title', scriptClass(song.title)]} lang={textLang(song.title)}>{song.title}</span>
+          {song.titleLatin && song.titleLatin !== song.title && <span class="latin">{song.titleLatin}</span>}
+          {song.meaning && <span class="meaning" title="Includes meaning" aria-label="Includes meaning">◐</span>}
+        </a>
+        <div class="authors">
+          {authors.length ? authors.map((artist, i) => (
+            <>{i > 0 && ', '}<a href={`/library/artists/${artist.slug}/`} class={scriptClass(artist.name)} lang={textLang(artist.name)}>{artist.name}</a></>
+          )) : 'Unattributed'}
+        </div>
+      </li>
     ))}
-  </div>
+  </ul>
 
   {performers.length > 0 && (
-    <LibrarySection title="Singers and composers" items={performers.map((a) => ({ title: a.name, sub: a.nameDeva, href: `/library/artists/${a.slug}/` }))} />
+    <div id="performers">
+      <LibrarySection title="Singers and composers" items={performers.map((a) => ({ title: a.name, sub: a.nameDeva, href: `/library/artists/${a.slug}/` }))} />
+    </div>
   )}
 </InteriorLayout>
 
 <style>
-  .filters, .search, .toggle { display: flex; align-items: center; gap: var(--space-xs); }
-  .filters { flex-wrap: wrap; gap: var(--space-xs) var(--space-l); margin-block-end: var(--space-l); }
-  .search { flex: 1; gap: var(--space-s); padding: var(--space-s) var(--space-m); border: 1px solid var(--ink-38); border-radius: 999px; }
+  .search, .bar, .bar button, .sort, summary, .options label, .meaning-filter {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  svg { width: 1.2rem; flex: none; }
+  svg:not([fill]) { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .search {
+    gap: var(--space-s);
+    padding: var(--space-s) var(--space-m);
+    border: 1px solid var(--ink-38);
+    border-radius: 999px;
+  }
+  .search svg { width: 1.35rem; }
   .search:focus-within { border-color: var(--ember); outline: 1px solid var(--ember); }
-  .search input { flex: 1; min-width: 0; padding: 0; border: none; outline: none; background: transparent; font-size: var(--step-1); line-height: 1.25; }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    font: 400 var(--step-1)/1.4 var(--font-body), var(--font-guj), var(--font-deva);
+  }
   .search input::placeholder { color: var(--fg-faint); }
-  .toggle { min-height: 2.75rem; cursor: pointer; }
-  .toggle input { width: 1rem; height: 1rem; accent-color: var(--ember); }
-  .toggle span { color: var(--ember); }
-  .count { display: inline-block; color: var(--fg-faint); font-family: var(--font-mono); font-size: var(--step--1); }
-  #filter-count { margin-inline-start: auto; }
-  #filter-empty { margin-block-end: var(--space-l); font-size: var(--step-1); }
-  #filter-clear { background: none; padding: 0; border: none; color: var(--ember); text-decoration: underline; cursor: pointer; }
-  @media (max-width: 44rem) {
-    .search { flex-basis: 100%; min-width: 0; }
-    .filters { margin-block-end: var(--space-s); }
+  button, select, summary, input[type="checkbox"] { cursor: pointer; }
+  button, select { padding: 0; background: transparent; border: none; }
+  button, summary, .sort { min-height: 2.75rem; }
+  .bar {
+    gap: var(--space-m);
+    padding-block: var(--space-xs);
+    font-weight: 400;
+  }
+  #filter-count {
+    margin-inline-end: auto;
+    font: var(--step--1) var(--font-mono);
+    color: var(--fg-muted);
+    white-space: nowrap;
+  }
+  .bar button:is(:hover, [aria-expanded="true"]), .sort:hover, summary:hover, .more[open] summary,
+  .meaning, .meaning-filter span, #reset, #filter-clear { color: var(--ember); }
+  #active-count:empty { display: none; }
+  #active-count {
+    display: grid;
+    place-items: center;
+    min-width: 1.15rem;
+    height: 1.15rem;
+    border-radius: 50%;
+    font: var(--step--1) var(--font-mono);
+    background: var(--ember);
+    color: var(--paper);
+  }
+  .sort { position: relative; }
+  .sort select { appearance: none; field-sizing: content; min-height: 2.75rem; padding-inline-start: 1.6rem; }
+  .sort svg { position: absolute; pointer-events: none; }
+  .more { position: relative; }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .options {
+    position: absolute;
+    inset-inline-end: 0;
+    top: 100%;
+    z-index: 1;
+    width: max-content;
+    padding: var(--space-xs) var(--space-m);
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 0.75rem;
+    box-shadow: 0 8px 24px var(--ink-14);
+  }
+  .options :is(label, a) { min-height: 2.75rem; display: flex; align-items: center; cursor: pointer; }
+  .options a { text-decoration: none; border-top: 1px solid var(--rule); }
+  .options a:hover, .options label:hover { color: var(--ember); }
+  input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--ember); }
+  #filters:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto;
+    gap: var(--space-s) var(--space-l);
+    align-items: end;
+    padding-block: var(--space-s) var(--space-m);
+    border-top: 1px solid var(--rule);
+  }
+  #filters label:has(select) { position: relative; }
+  #filters label:has(select)::after {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    bottom: 1.25rem;
+    right: 1rem;
+    width: 0.42rem;
+    height: 0.42rem;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  #filters select {
+    appearance: none;
+    text-overflow: ellipsis;
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    margin-block-start: var(--space-2xs);
+    padding-inline: var(--space-s) var(--space-l);
+    border: 1px solid var(--ink-38);
+    border-radius: 0.5rem;
+    font-weight: 400;
+  }
+  .meaning-filter { min-height: 2.75rem; cursor: pointer; white-space: nowrap; }
+  #reset, #filter-clear { justify-self: end; text-decoration: underline; text-underline-offset: 0.2em; }
+  #filter-empty { padding-block: var(--space-m); font-size: var(--step-1); }
+
+  #catalogue {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-xl);
+    border-block-start: 1px solid var(--ink-38);
+  }
+  li { border-block-end: 1px solid var(--rule); overflow-wrap: anywhere; }
+  .song {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    gap: var(--space-2xs) var(--space-xs);
+    min-height: 5rem;
+    padding-block: var(--space-m);
+    text-decoration: none;
+  }
+  .song:is(:hover, :focus-visible) .title { color: var(--ember); }
+  .title { font-size: var(--step-1); line-height: 1.5; }
+  .latin { grid-column: 1; color: var(--fg-muted); line-height: 1.3; font-style: italic; font-weight: 400; }
+  .meaning { grid-column: 2; grid-row: 1; }
+  .authors { display: none; }
+  .show-authors .authors { display: block; padding-block-end: var(--space-s); color: var(--fg-muted); }
+  .show-authors .song { padding-block-end: var(--space-2xs); min-height: 0; }
+  .authors a { color: var(--ember); text-underline-offset: 0.2em; text-decoration-color: var(--ink-38); }
+  #performers { margin-block-start: var(--space-xl); scroll-margin-block-start: var(--header-h); }
+  @media (width > 56rem) {
+    .browse { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-m) var(--space-l); margin-block-end: var(--space-m); }
+    #filters { grid-column: 1 / -1; padding-block-end: 0; }
+    #filter-count { margin-inline-end: var(--space-m); }
+  }
+  @media (max-width: 48rem) {
+    #filters:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xs) var(--space-s); }
+    #catalogue { grid-template-columns: minmax(0, 1fr); }
+    .song { padding-block: var(--space-s); }
+    .bar { gap: var(--space-m); }
+  }
+  @media (max-width: 26rem) {
+    summary { justify-content: center; min-width: 2.75rem; }
+    summary span { display: none; }
+    .bar { gap: var(--space-s); }
+    #filters-toggle { gap: var(--space-2xs); }
+  }
+  @media (max-width: 22rem) {
+    #filters-toggle svg, .meaning-filter span { display: none; }
+    .search input { font-size: var(--step-0); }
+    .bar { gap: var(--space-xs); }
   }
 </style>
 
 <script>
   const input = document.querySelector<HTMLInputElement>('#song-filter');
-  const meaning = document.querySelector<HTMLInputElement>('#with-meaning');
-  const count = document.querySelector<HTMLElement>('#filter-count');
-  const empty = document.querySelector<HTMLElement>('#filter-empty');
-
-  if (input && meaning && count && empty) {
-    const groups = Array.from(document.querySelectorAll('#catalogue section'), (section) => ({
-      section,
-      poet: section.querySelector('h2')!.textContent.toLowerCase(),
-      count: section.querySelector('.count')!,
-      items: Array.from(section.querySelectorAll('li'), (row) => ({
-        row,
-        href: row.querySelector('a')!.href,
-        title: row.textContent.toLowerCase(),
-        hasMeaning: !!row.querySelector('.meaning'),
-      })),
+  const list = document.querySelector<HTMLUListElement>('#catalogue');
+  if (input && list) {
+    const author = document.querySelector<HTMLSelectElement>('#author')!;
+    const language = document.querySelector<HTMLSelectElement>('#language')!;
+    const meaning = document.querySelector<HTMLInputElement>('#with-meaning')!;
+    const sort = document.querySelector<HTMLSelectElement>('#song-sort')!;
+    const showAuthors = document.querySelector<HTMLInputElement>('#show-authors')!;
+    const more = document.querySelector<HTMLDetailsElement>('.more')!;
+    const filters = document.querySelector<HTMLElement>('#filters')!;
+    const toggle = document.querySelector<HTMLButtonElement>('#filters-toggle')!;
+    const activeCount = document.querySelector<HTMLElement>('#active-count')!;
+    const count = document.querySelector<HTMLElement>('#filter-count')!;
+    const empty = document.querySelector<HTMLElement>('#filter-empty')!;
+    const rows = Array.from(list.querySelectorAll('li'), (row) => ({
+      row,
+      search: row.dataset.search!.normalize().toLowerCase(),
+      authors: row.dataset.authors!.split(' '),
+      languages: JSON.parse(row.dataset.languages!) as string[],
+      hasMeaning: !!row.querySelector('.meaning'),
     }));
-    const label = (n: number) => `${n} ${n === 1 ? 'song' : 'songs'}`;
+
     const filter = () => {
-      const q = input.value.trim().toLowerCase();
-      // A collaboration appears under each poet but counts as one song.
-      const matches = new Set<string>();
-      for (const group of groups) {
-        let visible = 0;
-        for (const item of group.items) {
-          const hit = (group.poet.includes(q) || item.title.includes(q)) && (!meaning.checked || item.hasMeaning);
-          item.row.hidden = !hit;
-          if (hit) {
-            matches.add(item.href);
-            visible++;
-          }
-        }
-        group.section.toggleAttribute('hidden', !visible);
-        group.count.textContent = label(visible);
+      const query = input.value.trim().normalize().toLowerCase();
+      let n = 0;
+      for (const item of rows) {
+        const visible = item.search.includes(query)
+          && (!author.value || item.authors.includes(author.value))
+          && (!language.value || item.languages.includes(language.value))
+          && (!meaning.checked || item.hasMeaning);
+        item.row.hidden = !visible;
+        if (visible) n++;
       }
-      count.textContent = label(matches.size);
-      empty.hidden = matches.size > 0;
+      const active = [author.value, language.value, meaning.checked].filter(Boolean).length;
+      activeCount.textContent = active ? String(active) : '';
+      count.textContent = `${n} ${n === 1 ? 'song' : 'songs'}`;
+      empty.hidden = n > 0;
     };
 
-    input.addEventListener('input', filter);
-    meaning.addEventListener('change', filter);
-    filter();
-    window.addEventListener('pageshow', filter);
-    document.querySelector('#filter-clear')?.addEventListener('click', () => {
-      input.value = '';
+    const order = () => {
+      const ordered = [...rows];
+      if (sort.value === 'za') ordered.reverse();
+      if (sort.value === 'recent') ordered.sort((a, b) => Number(a.row.dataset.index) - Number(b.row.dataset.index));
+      list.append(...ordered.map(({ row }) => row));
+    };
+
+    const reset = () => {
+      author.value = language.value = '';
       meaning.checked = false;
       filter();
+    };
+    input.addEventListener('input', filter);
+    filters.addEventListener('change', filter);
+    sort.addEventListener('change', order);
+    toggle.addEventListener('click', () => {
+      filters.hidden = !filters.hidden;
+      toggle.setAttribute('aria-expanded', String(!filters.hidden));
+    });
+    document.querySelector('#reset')?.addEventListener('click', reset);
+    document.querySelector('#filter-clear')?.addEventListener('click', () => {
+      input.value = '';
+      reset();
       input.focus();
     });
 
-    document.addEventListener('keydown', (e) => {
-      if (e.key === '/' && document.activeElement !== input && !document.querySelector('[data-menu-toggle][aria-expanded="true"]')) {
-        e.preventDefault();
+    const key = 'ptl-show-authors';
+    try { showAuthors.checked = localStorage.getItem(key) === 'true'; } catch { /* Storage is optional. */ }
+    const updateAuthors = () => list.classList.toggle('show-authors', showAuthors.checked);
+    updateAuthors();
+    showAuthors.addEventListener('change', () => {
+      updateAuthors();
+      try { localStorage.setItem(key, String(showAuthors.checked)); } catch { /* Keep the setting for this page. */ }
+    });
+    window.addEventListener('pageshow', () => { filter(); order(); updateAuthors(); });
+    more.addEventListener('focusout', (event) => {
+      if (event.relatedTarget instanceof Node && !more.contains(event.relatedTarget)) more.open = false;
+    });
+
+    document.addEventListener('click', (event) => {
+      if (event.target instanceof Element && (!more.contains(event.target) || event.target.closest('a'))) more.open = false;
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && more.open) {
+        more.open = false;
+        more.querySelector('summary')?.focus();
+      }
+      if (event.key === '/' && document.activeElement !== input && !document.querySelector('[data-menu-toggle][aria-expanded="true"]')) {
+        event.preventDefault();
+        more.open = false;
         input.focus();
       }
     });

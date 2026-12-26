@@ -5,7 +5,7 @@ interface Props {
   title: string;
   alternate?: string;
   href?: string;
-  items?: { href: string; title: string; sub?: string; hasMeaning?: boolean }[];
+  items?: { href: string; title: string; sub?: string }[];
 }
 
 const { title, alternate, href, items = [] } = Astro.props;
@@ -22,12 +22,11 @@ const Heading = href ? 'a' : 'span';
   </header>
   {items.length ? (
     <ul role="list">
-      {items.map(({ href, title, sub, hasMeaning }) => (
+      {items.map(({ href, title, sub }) => (
         <li>
           <a href={href}>
             <span class:list={['title', scriptClass(title)]} lang={textLang(title)}>{title}</span>
             {sub && sub !== title && <span class:list={['sub', scriptClass(sub)]} lang={textLang(sub)}>{sub}</span>}
-            {hasMeaning && <span class="meaning" title="Includes meaning" aria-label="Includes meaning">◐</span>}
           </a>
         </li>
       ))}
@@ -67,20 +66,18 @@ const Heading = href ? 'a' : 'span';
   li { border-block-end: 1px solid var(--rule); }
   li a {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
     align-content: start;
     gap: var(--space-2xs) var(--space-xs);
     height: 100%;
     padding-block: var(--space-m);
   }
-  li:nth-child(1 of :not([hidden])) a { padding-block-start: var(--space-2xs); }
+  li:first-child a { padding-block-start: var(--space-2xs); }
   @media (width > 40rem) {
-    li:nth-child(2 of :not([hidden])) a { padding-block-start: var(--space-2xs); }
+    li:nth-child(2) a { padding-block-start: var(--space-2xs); }
   }
   .title { font-size: var(--step-1); line-height: 1.4; }
-  .sub { grid-column: 1; font-size: var(--step--1); color: var(--fg-muted); line-height: 1.4; }
+  .sub { font-size: var(--step--1); color: var(--fg-muted); line-height: 1.4; }
   .sub:not([lang]) { font-family: var(--font-mono); }
-  .meaning { grid-column: 2; grid-row: 1; color: var(--ember); }
 
   @media (width > 56rem) {
     header { position: sticky; top: calc(var(--header-h) + var(--space-l)); align-self: start; }

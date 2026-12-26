@@ -28,7 +28,7 @@ export default defineConfig({
     defaultStrategy: 'viewport',
   },
 
-  /* The five voices, self-hosted. Fetched at build time and served from our own
+  /* Self-hosted fonts. Fetched at build time and served from our own
      origin: a stylesheet on fonts.googleapis.com blocked the first render for
      ~1.2s, and the couplet that opens the site is the LCP element. */
   fonts: [
@@ -61,6 +61,15 @@ export default defineConfig({
     },
     {
       provider: google,
+      name: 'Noto Sans Devanagari',
+      cssVariable: '--font-devanagari',
+      weights: [400],
+      styles: ['normal'],
+      subsets: ['devanagari', 'latin'],
+      fallbacks: ['Nirmala UI', 'Kohinoor Devanagari', 'sans-serif'],
+    },
+    {
+      provider: google,
       name: 'Courier Prime',
       cssVariable: '--font-courier-prime',
       weights: [400],
@@ -69,11 +78,12 @@ export default defineConfig({
     },
     {
       provider: google,
-      name: 'Noto Serif Gujarati',
+      name: 'Noto Sans Gujarati',
       cssVariable: '--font-gujarati',
       weights: [400],
       styles: ['normal'],
-      fallbacks: ['Shruti', 'Gujarati MT', 'Georgia', 'serif'],
+      subsets: ['gujarati', 'latin'],
+      fallbacks: ['Nirmala UI', 'Shruti', 'Gujarati MT', 'sans-serif'],
     },
     {
       provider: google,
