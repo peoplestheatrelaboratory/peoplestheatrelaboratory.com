@@ -37,8 +37,12 @@ const references = song.references.map(({ label, url }) => {
 >
   {verses.length > 0 && (
     <div slot="tools" class="controls" role="group" aria-label="Lyrics text size">
-      <button type="button" data-size="-" aria-label="Smaller text">A−</button>
-      <button type="button" data-size="+" aria-label="Larger text">A+</button>
+      <button type="button" data-size="-" aria-label="Smaller text" title="Smaller text">
+        A<svg aria-hidden="true" viewBox="0 0 12 12"><path d="M1 6h10" /></svg>
+      </button>
+      <button type="button" data-size="+" aria-label="Larger text" title="Larger text">
+        A<svg aria-hidden="true" viewBox="0 0 12 12"><path d="M1 6h10M6 1v10" /></svg>
+      </button>
     </div>
   )}
 
@@ -114,20 +118,32 @@ const references = song.references.map(({ label, url }) => {
   }
   .controls {
     display: flex;
-    border: 1px solid var(--ink-38);
+    align-items: center;
+    height: 2.25rem;
+    border: 1px solid var(--rule);
+    color: var(--fg-muted);
     border-radius: 999px;
   }
+  .controls::before { content: ''; width: 1px; height: 1rem; background: var(--rule); }
   .controls button {
-    min-width: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    width: 2.75rem;
     min-height: 2.75rem;
+    padding: 0;
     background: transparent;
     border: none;
     border-radius: 999px;
-    font-family: var(--font-mono);
+    font: 400 1rem/1 var(--font-display);
     cursor: pointer;
     touch-action: manipulation;
   }
-  .controls button:hover, .controls button:focus-visible { color: var(--ember); background: var(--paper-deep); }
+  .controls button:first-child { order: -1; }
+  .controls svg { width: 0.6rem; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; }
+  .controls button:is(:hover, :focus-visible) { color: var(--ember); }
+  .controls button:active { color: var(--fg); }
   .controls button:disabled { color: var(--ink-38); cursor: default; background: transparent; }
   .credits {
     display: flex;
