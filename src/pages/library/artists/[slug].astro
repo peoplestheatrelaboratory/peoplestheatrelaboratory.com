@@ -1,65 +1,52 @@
 ---
 import InteriorLayout from '../../../layouts/InteriorLayout.astro';
-import { getContent, textLang } from '../../../lib/content';
-const { getArtist, songs, eventsSorted, poetNames, imageAttrs } = await getContent(Astro.locals);
+import LibrarySection from '../../../components/LibrarySection.astro';
+import { artistNote, formatDate, getContent, scriptClass, textLang } from '../../../lib/content';
 
-
-
-const { slug } = Astro.params;
-const artist = getArtist(slug!);
-if (!artist) return Astro.rewrite("/404/");
+const { getArtist, songs, scripts, eventsSorted, poetNames, imageAttrs } = await getContent(Astro.locals);
+const artist = getArtist(Astro.params.slug!);
+if (!artist) return Astro.rewrite('/404/');
 const wrote = songs.filter((s) => s.poets.includes(artist.slug));
 const sang = songs.filter((s) => s.singers.includes(artist.slug));
+const plays = scripts.filter((s) => s.playwrights.includes(artist.slug));
 const appeared = eventsSorted().filter((e) => e.artists.includes(artist.slug));
+const { html, link } = artistNote(artist.note);
 ---
 
 <InteriorLayout
   title={artist.name}
-  eyebrow={artist.roles.join(' · ').toLowerCase() || 'artist'}
+  back={plays.length && !wrote.length && !sang.length ? { href: '/library/scripts/', label: 'Scripts' } : { href: '/library/songs/', label: 'All songs' }}
+  eyebrow={[artist.roles.join(' · ') || 'Artist', artist.era].filter(Boolean).join(' · ')}
   deva={artist.nameDeva}
-  description={`${artist.name}${artist.era ? ` (${artist.era})` : ''} — ${wrote.length ? `${wrote.length} songs` : ''}${sang.length ? ` sung by them: ${sang.length}` : ''} in the Peoples Theatre Laboratory library.`}
+  description={`${artist.name}${artist.era ? ` (${artist.era})` : ''} in the Peoples Theatre Laboratory library.`}
 >
-  {(artist.era || artist.note || artist.link || artist.photo) && (
-    <section class="prose intro">
+  {(html || link || artist.link || artist.photo) && (
+    <div class="intro">
       {artist.photo && <img class="photo" src={artist.photo} {...imageAttrs(artist.photo)} />}
-      {artist.era && <p class="eyebrow">{artist.era}</p>}
-      <Fragment set:html={artist.note} />
-      {artist.link && <p><a href={artist.link} rel="noopener" target="_blank">{artist.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')} ↗</a></p>}
-    </section>
+      <div class="prose">
+        <Fragment set:html={html} />
+        {link && <p><a href={link.href} class={scriptClass(link.label)} lang={textLang(link.label)} rel="noopener" target="_blank">{link.label} ↗</a></p>}
+        {artist.link && artist.link !== link?.href && <p><a href={artist.link} rel="noopener" target="_blank">{artist.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')} ↗</a></p>}
+      </div>
+    </div>
   )}
 
   {wrote.length > 0 && (
-    <section>
-      <h2>Words</h2>
-      <ul class="list" role="list">
-        {wrote.map((s) => <li><a href={`/library/songs/${s.slug}/`}><span lang={textLang(s.title)}>{s.title}</span><span class="l">{s.titleLatin}</span></a></li>)}
-      </ul>
-    </section>
+    <LibrarySection title="Words" items={wrote.map((s) => ({ href: `/library/songs/${s.slug}/`, title: s.title, sub: s.titleLatin }))} />
   )}
-
   {sang.length > 0 && (
-    <section>
-      <h2>Voice</h2>
-      <ul class="list" role="list">
-        {sang.map((s) => <li><a href={`/library/songs/${s.slug}/`}><span lang={textLang(s.title)}>{s.title}</span><span class="l">{poetNames(s)}</span></a></li>)}
-      </ul>
-    </section>
+    <LibrarySection title="Voice" items={sang.map((s) => ({ href: `/library/songs/${s.slug}/`, title: s.title, sub: poetNames(s) || s.titleLatin }))} />
   )}
-
+  {plays.length > 0 && (
+    <LibrarySection title="Scripts" items={plays.map((s) => ({ href: `/library/scripts/${s.slug}/`, title: s.title, sub: s.titleDeva }))} />
+  )}
   {appeared.length > 0 && (
-    <section>
-      <h2>In the room</h2>
-      <ul class="list" role="list">
-        {appeared.map((e) => <li><a href={`/events/${e.slug}/`}>{e.title}</a></li>)}
-      </ul>
-    </section>
+    <LibrarySection title="In the room" items={appeared.map((e) => ({ href: `/events/${e.slug}/`, title: e.title, sub: formatDate(e.date, e.tithi) }))} />
   )}
 </InteriorLayout>
 
 <style>
-  .photo { width: 9rem; aspect-ratio: 1; object-fit: cover; border-radius: 50%; margin-block-end: var(--space-m); filter: sepia(0.3); }
-  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0 var(--space-l); margin: 0; padding: 0; }
-  .list a { display: flex; flex-direction: column; padding-block: 0.6rem; border-block-start: 1px solid var(--rule); text-decoration: none; color: inherit; font-size: var(--step-1); }
-  .list a:hover { color: var(--ember); }
-  .l { font-family: var(--font-mono); font-size: var(--step--1); letter-spacing: 0.04em; color: var(--fg-faint); }
+  .intro { display: flex; flex-wrap: wrap; gap: var(--space-m) var(--space-l); margin-block-end: var(--space-xl); }
+  .intro .prose { flex: 1 1 25rem; min-width: 0; overflow-wrap: anywhere; }
+  .photo { width: 9rem; height: 9rem; object-fit: cover; border-radius: 50%; filter: sepia(0.3); }
 </style>

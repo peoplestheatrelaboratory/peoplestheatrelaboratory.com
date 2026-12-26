@@ -77,6 +77,18 @@ export function scriptClass(text = ''): string {
   return '';
 }
 
+/** Some Notion imports consist solely of a Markdown profile link or a
+ * list of exported song filenames. The song relationships supply that list. */
+export function artistNote(html: string) {
+  const profile = html.match(/^<p>\[([^<>\]]+)\]\((https?:\/\/[^<>\s]+)\)<\/p>$/);
+  if (profile) return { html: '', link: { label: profile[1], href: profile[2].replaceAll('&amp;', '&') } };
+  const paragraph = html.match(/^<p>([^<>]+)<\/p>$/);
+  if (paragraph && paragraph[1].split(/(?<=\.md\)), /).every((item) =>
+    /^.+ \(\.\.\/Songs%20Library\/\S+%20[a-f0-9]{32}\.md\)$/.test(item)
+  )) return { html: '' };
+  return { html };
+}
+
 export const snapshotContent = { artists: artistsRaw, songs: songsRaw, events: eventsRaw, team: teamRaw, posts: blogRaw, scripts: scriptsRaw, quotes: quotesRaw };
 export type SiteContent = { artists: Artist[]; songs: Song[]; events: Event[]; team: TeamMember[]; posts: Post[]; scripts: Script[]; quotes: Quote[]; media?: Record<string, MediaInfo> };
 export function createContent(snapshot: SiteContent, now = new Date()) {
