@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createContent, snapshotContent, textLang } from '../src/lib/content';
+import { artistNote, createContent, snapshotContent, textLang } from '../src/lib/content';
 import { contentSchema } from '../shared/content-schema';
 import { revalidationPaths } from '../shared/revalidation';
 test('snapshot matches the CMS contract and preserves every setlist relationship', () => {
@@ -52,4 +52,20 @@ test('text is tagged with the language of its script, and Latin text is left to 
   expect(textLang('मोको कहाँ ढूंढे बन्दे')).toBe('hi');
   expect(textLang('વૈષ્ણવ જન તો')).toBe('gu');
   expect(textLang('Lalon Geeti')).toBeUndefined();
+});
+
+test('artist notes turn standalone profile links into data and preserve regular prose', () => {
+  expect(artistNote('<p>[Profile](https://example.org/poet?a=1&amp;b=2)</p>')).toEqual({
+    html: '', link: { label: 'Profile', href: 'https://example.org/poet?a=1&b=2' },
+  });
+  for (const html of ['<p>An <em>artist</em>.</p>', '<p>[Profile](javascript:alert(1))</p>']) {
+    expect(artistNote(html)).toEqual({ html });
+  }
+});
+
+test('only a standalone list of legacy song exports is omitted from artist notes', () => {
+  const file = 'Title (../Songs%20Library/Title%200123456789abcdef0123456789abcdef.md)';
+  expect(artistNote(`<p>${file}, ${file}</p>`)).toEqual({ html: '' });
+  const prose = `<p>A biography.</p><p>${file}</p>`;
+  expect(artistNote(prose)).toEqual({ html: prose });
 });

@@ -1,16 +1,18 @@
 ---
 /**
- * Interior pages: solid masthead, ink ground, one column of text, paper footer.
+ * Interior pages: solid masthead, paper background and footer.
  * The home page keeps its own full-bleed layout.
  */
 import BaseLayout from './BaseLayout.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
-import { isGujarati, isDevanagari } from '../lib/content';
+import { scriptClass, textLang } from '../lib/content';
 
 interface Props {
   title: string;
   description?: string;
+  back?: { href: string; label: string };
+  reading?: boolean;
   /** Small mono line above the title, echoing the menu's hand-written notes. */
   eyebrow?: string;
   /** Optional Indic word set below the title. */
@@ -23,29 +25,27 @@ interface Props {
   image?: string;
 }
 
-const { title, description, eyebrow, deva, devaLang, romanTitle, image } = Astro.props;
-
-const titleIsGuj = isGujarati(title);
-const titleIsDeva = isDevanagari(title);
-const titleClass = titleIsGuj ? 'guj' : titleIsDeva ? 'deva' : '';
-const titleLang = titleIsGuj ? 'gu' : titleIsDeva ? 'hi' : undefined;
-
-const devaIsGuj = deva ? isGujarati(deva) : false;
-const devaClass = devaIsGuj ? 'guj' : 'deva';
-const effectiveDevaLang = devaLang ?? (devaIsGuj ? 'gu' : 'hi');
+const { title, description, back, reading, eyebrow, deva, devaLang, romanTitle, image } = Astro.props;
 ---
 
 <BaseLayout title={romanTitle ? `${title} (${romanTitle})` : title} description={description} image={image}>
   <slot name="head" slot="head" />
   <SiteHeader />
-  <main id="main" class="interior">
+  <main id="main" class:list={['interior', { 'with-back': back, reading }]}>
     <header class="page interior__head">
+      {back && (
+        <div class="toolbar">
+          <a class="back" href={back.href}><span aria-hidden="true">←</span>{back.label}</a>
+          <slot name="tools" />
+        </div>
+      )}
       {eyebrow && <p class="eyebrow">{eyebrow}</p>}
       <h1>
-        <span class={titleClass} lang={titleLang}>{title}</span>
+        <span class={scriptClass(title)} lang={textLang(title)}>{title}</span>
         {romanTitle && <span class="interior__roman">{romanTitle}</span>}
-        {deva && <span class:list={[devaClass, 'interior__deva']} lang={effectiveDevaLang} aria-hidden="true">{deva}</span>}
+        {deva && <span class:list={[scriptClass(deva), 'interior__deva']} lang={devaLang ?? textLang(deva)} aria-hidden="true">{deva}</span>}
       </h1>
+      <slot name="byline" />
     </header>
     <div class="page interior__body">
       <slot />
@@ -90,6 +90,36 @@ const effectiveDevaLang = devaLang ?? (devaIsGuj ? 'gu' : 'hi');
   .interior__head {
     margin-block-end: var(--space-2xl);
   }
+
+  .with-back { padding-block-start: calc(var(--header-h) + var(--space-m)); }
+  .with-back .interior__head { margin-block-end: var(--space-l); }
+  .with-back .eyebrow { text-wrap: balance; }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-xs);
+    margin-block-end: var(--space-m);
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6em;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.9rem;
+    border: 1px solid var(--ink-38);
+    border-radius: 999px;
+    font: var(--step--1) var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    text-decoration: none;
+  }
+  .back:is(:hover, :focus-visible) { color: var(--ember); border-color: currentColor; }
+  .reading { --page-max: calc(50rem + 2 * var(--gutter)); }
+  .reading .interior__head h1 { font-size: var(--step-4); line-height: 1.25; }
+  .reading .interior__head { margin-block-end: var(--space-m); }
+  .with-back h1 > span { max-width: 100%; overflow-wrap: anywhere; }
 
   .interior__head h1 {
     display: flex;
